@@ -1,0 +1,80 @@
+{
+  "schema_version": 2,
+  "avatar": "lipsync-library.new",
+  "pose_profile": "expanded13",
+  "generator": "native Qwen-Image-2.1 / Diffusers (create_pack.py)",
+  "model": {
+    "repo": "Qwen/Qwen-Image-2.1",
+    "revision": "d26bb61231c349cf6b7896fa83353113880e1ba3"
+  },
+  "normalization": "512 reference canvas, mouth_crop [136,100,256,256]",
+  "images": {
+    "rest": {
+      "file": "rest.png",
+      "sha256": "cfa318a9cebf02e19634248e8f47969fcecd1c8eda993b1db1ef3218fc997d07"
+    },
+    "closed": {
+      "file": "closed.png",
+      "sha256": "e1d990763a92f0e24c382d006d2ce9f034e17b57a8b3866a5fd5b47fcc10dcc8"
+    },
+    "ee": {
+      "file": "ee.png",
+      "sha256": "e91bdd3af90e08c3d01b4672f8f1f6944d0e7231ae9fe67174de33fb310d7b55"
+    },
+    "eh": {
+      "file": "eh.png",
+      "sha256": "43040df25c603f6f974ba714d13f8e6f3b88329785b21bdbfee64af4c11fe5c9"
+    },
+    "ah": {
+      "file": "ah.png",
+      "sha256": "b5f866d558a70d744689ecd7a70b334e2548c49a43fff7c32f442c0c380f1db2"
+    },
+    "oh": {
+      "file": "oh.png",
+      "sha256": "8eef7ffe3c73a0b54ec5470e4e5797663632f5774cc0a94e56390349cefac0e0"
+    },
+    "oo": {
+      "file": "oo.png",
+      "sha256": "d1e26fc469ce6293079eef41d109c372ff3f46b3b720835f84a2a02cabbb96b0"
+    },
+    "fv": {
+      "file": "fv.png",
+      "sha256": "c7b1f2ac509464ba4f372bed638601231dc3310642b08615bd5ed82207d7b29b"
+    },
+    "l": {
+      "file": "l.png",
+      "sha256": "521dbe290921f7cfe0b216a9d90c788e5a1fc6c4b5a294884ca57aa44057e9fa"
+    },
+    "neutral": {
+      "file": "neutral.png",
+      "sha256": "98ad724bd6281407411c610a61048e2385fa65d9f3fbae51fa1e386cdcf7d84f"
+    },
+    "sz": {
+      "file": "sz.png",
+      "sha256": "8b53d0e87c4dd83eafb5186dc31eddd15eeb50895f0bdeae7087999126723cfd"
+    },
+    "th": {
+      "file": "th.png",
+      "sha256": "b769f93bb22a2e5fa6cd1e9f045ddcf1f6d8bac2ab8e70732d79657711252cfa"
+    },
+    "sh": {
+      "file": "sh.png",
+      "sha256": "40524183e1eda60332acfe904ea161e27bb458d2977363395048491cb62eed98"
+    }
+  },
+  "protected_pixels_unchanged": true,
+  "product": "MeYouTalk",
+  "generation_report": "../work/report.json",
+  "intermediate_poses": {
+    "B": "mid_ee",
+    "C": "mid_eh",
+    "D": "mid_ah",
+    "E": "mid_oh",
+    "F": "mid_oo",
+    "G": "mid_fv",
+    "H": "mid_l",
+    "J": "mid_sz",
+    "K": "mid_th",
+    "L": "mid_sh"
+  }
+}

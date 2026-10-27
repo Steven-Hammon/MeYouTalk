@@ -1,0 +1,11 @@
+# installed by setup.bat
+.python/
+.venv/
+models/
+image_creator/models/
+tools/Rhubarb-Lip-Sync-1.14.0-Windows/
+downloads/
+# made while running
+outputs/
+__pycache__/
+*.pyc
