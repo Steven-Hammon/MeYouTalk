@@ -53,6 +53,7 @@ class Settings:
     pose_profile: str = "auto"
     dissolve_frames: int | None = None      # frame-counted dissolve (see frame_dissolve); None = dissolve_ms
     dissolve_ghost: float = 0.1
+    look: dict | None = None                # video quality (MP4 harness): fade / blur settings, as in the worker
 
     def validate(self):
         if self.pose_profile not in ("auto", "legacy9", "expanded13"):
@@ -195,8 +196,10 @@ def frame_dissolve(events, times, keys, max_frames, ghost):
 
 class Avatar:
     def __init__(self, video, images, config, *, retain_layers=False, quality="standard"):
-        if quality not in ("standard", "transitions"):
-            raise ValueError("quality must be standard or transitions")
+        if quality not in ("standard", "transitions", "video"):
+            raise ValueError("quality must be standard, transitions or video")
+        if quality == "video":
+            retain_layers = True              # video frames are warped per output frame (no per-pose cache)
         self.video = Path(video).resolve()
         self.images = Path(images).resolve()
         self.config_path = Path(config).resolve()
@@ -211,6 +214,18 @@ class Avatar:
         self.quality = quality
         self.midpoint_map = {}
         self.available_qualities = ["standard"]
+        self.clips = None                     # video mode: video_mouths.VideoClips
+        self.lean = False                     # prepare(): drawn per frame (big crop, no pose cache)
+        self.coverage = None
+
+    def video_folder(self):
+        """The pack's mouth videos: <pack>/MeYouTalk Video/ (next to images/), or inside the images folder."""
+        from video_mouths import FOLDER
+        root = self.images.parent if self.images.name == "images" else self.images
+        for d in (root / FOLDER, self.images / FOLDER):
+            if d.is_dir():
+                return d
+        return root / FOLDER
 
     def prepare(self, progress=lambda s: None):
         begin = time.perf_counter()
@@ -223,6 +238,8 @@ class Avatar:
         from mouth_transitions import library_midpoints
         extra, midpoint_map = library_midpoints(metadata, self.shapes, self.images)
         self.available_qualities = ["standard", "transitions"] if extra else ["standard"]
+        if any(self.video_folder().glob("*.mp4")):
+            self.available_qualities.append("video")
         if self.quality == "transitions":
             if not extra:
                 raise ValueError("Transition quality needs a prepared intermediate-image pack; select standard for this library")
@@ -230,6 +247,7 @@ class Avatar:
             self.midpoint_map = midpoint_map
         self.keys = list(self.shapes)
         cfg = json.loads(self.config_path.read_text(encoding="utf-8"))
+        self.calibration = cfg
         cap = cv2.VideoCapture(str(self.video))
         self.fps = cap.get(cv2.CAP_PROP_FPS)
         if not cap.isOpened() or self.fps <= 0:
@@ -290,6 +308,19 @@ class Avatar:
         x, y, cw, ch = cfg["mouth_crop"]
         if x < 0 or y < 0 or x+cw > size or y+ch > size:
             raise ValueError("Mouth crop extends beyond normalized reference")
+        # Drawn per frame through integration.look (FriendAlly's worker; video quality always): the pictures use
+        # the much bigger video_crop (as far as the Blend area can reach), kept inside the idle frame, with no
+        # per-frame pose cache. Otherwise (the MP4 harness) the mouth crop and a cache of finished mouths.
+        self.lean = self.retain_layers
+        self.coverage = None                            # crop-space 0..1: where the pictures show real picture
+        if self.lean:
+            from video_mouths import coverage, video_crop
+            x, y, cw, ch = self._inside_frame(video_crop(cfg), transforms, (x, y, cw, ch))
+            if self.quality != "video" and cfg.get("video_to_reference"):
+                # stills framed like the videos (make_video_pack.py): their real picture ends where the videos' does
+                self.coverage = coverage(cfg["video_to_reference"], size, (x, y, cw, ch))
+        self.crop = (x, y, cw, ch)
+        self.mouth_point = (263.0 - x, 223.0 - y)      # the canonical mouth centre, inside the crop
         patches = []
         yy, xx = np.mgrid[y:y+ch, x:x+cw]
         cx, cy = cfg["mask_center"]
@@ -298,6 +329,7 @@ class Avatar:
         feather = cfg["feather_pixels"] / min(rx, ry)
         alpha = np.clip((1-radius)/feather, 0, 1).astype(np.float32)
         ring = ((radius > .93) & (radius < 1.08)).astype(np.float32)
+        self.canonical_alpha = alpha                    # the pack's own blend, in crop space
         for name in self.shapes.values():
             im = cv2.imread(str(self.images / (name + ".png")))
             if im is None:
@@ -305,7 +337,17 @@ class Avatar:
             im = cv2.resize(im, (size, size), interpolation=cv2.INTER_AREA)
             patches.append(im[y:y+ch, x:x+cw].astype(np.float32))
         ring_bool = ring > 0
+        face = None
+        if self.lean and self.coverage is not None:     # outside the mouth and jaw, where the stills show picture
+            face = (self.coverage > .9) & (radius > 1.25)
+            face = face if face.sum() > 2000 else None
         for i in range(1, len(patches)):
+            if face is not None and np.abs(patches[i][face] - patches[0][face]).mean() > 1.0:
+                # a whole recorded face (image_creator/mids_from_videos.py --full): match it over the face, as
+                # Video quality does; the ring round the mouth sits on the jaw, which moves as the mouth opens
+                from video_mouths import colour_plane
+                patches[i] = np.clip(patches[i] + colour_plane(patches[0], patches[i][None], face), 0, 255)
+                continue
             # Match the generated surrounding skin to the original source skin.
             offset = np.median(patches[0][ring_bool] - patches[i][ring_bool], axis=0)
             patches[i] = np.clip(patches[i] + offset, 0, 255)
@@ -325,9 +367,10 @@ class Avatar:
             local = crop_m[:2].copy()
             local[:, 2] -= [left, top]
             target_size = (right-left, bottom-top)
-            a = cv2.warpAffine(alpha, local, target_size)
             r = cv2.warpAffine(ring, local, target_size) > .8
-            warped = np.asarray([cv2.warpAffine(p, local, target_size) for p in patches])
+            lean = self.lean
+            # lean: only the rest picture is needed (for the lighting fit); the mouth and blend are warped per frame
+            warped = np.asarray([cv2.warpAffine(p, local, target_size) for p in (patches[:1] if lean else patches)])
             roi = frame[top:bottom, left:right]
             # Fit local skin illumination on a ring outside the lip area. This
             # avoids transferring the close-up reference's different lighting.
@@ -335,6 +378,11 @@ class Avatar:
             basis = np.stack([np.ones_like(gx), gx, gy], axis=-1).astype(np.float32)
             delta = roi.astype(np.float32) - warped[0]
             coeff = np.linalg.lstsq(basis[r], delta[r], rcond=None)[0]
+            if lean:        # drawn per frame: no pose cache, and the lighting plane is made per frame from 3 numbers
+                self.render_layers.append((local.copy(), None, coeff.astype(np.float32)))
+                self.prepared.append((left, top, right, bottom, None))
+                continue
+            a = cv2.warpAffine(alpha, local, target_size)
             lighting = np.clip(basis @ coeff, -55, 55)
             if self.retain_layers:
                 self.render_layers.append((local.copy(), a, lighting))
@@ -346,6 +394,14 @@ class Avatar:
                                 roi[None]*(1-a[None, :, :, None]), 0, 255).round().astype(np.uint8)
             self.prepared.append((left, top, right, bottom, poses))
         self.tracking = quality
+        if self.quality == "video":
+            from video_mouths import VideoClips
+            rest = cv2.resize(cv2.imread(str(self.images / (self.shapes["X"] + ".png"))), (size, size),
+                              interpolation=cv2.INTER_AREA)
+            self.clips = VideoClips(self.video_folder()).load(cfg, rest, progress, crop=self.crop)
+            self.coverage = self.clips.coverage
+            for e in self.clips.errors:
+                progress("WARNING: " + e)
         # Pronunciation data is avatar/runtime setup, not per-reply work.
         from text_timing import dictionary
         dictionary()
@@ -355,10 +411,46 @@ class Avatar:
         progress(f"Ready. Avatar preparation: {self.prepare_seconds:.2f}s (once per load).")
         return self
 
-    def composite(self, frame_index, weights):
+    def lighting(self, frame_index):
+        """The skin-lighting correction for one frame (in its mouth box). Video quality keeps only the plane's
+        three coefficients per frame (its box is big) and makes the plane here."""
         i = frame_index % len(self.frames)
-        frame = self.frames[i].copy()
+        light = self.render_layers[i][2]
+        if light.ndim == 3:
+            return light.astype(np.float32, copy=False)
+        left, top, right, bottom, _ = self.prepared[i]
+        w, h = right - left, bottom - top
+        gx = np.linspace(-1, 1, w, dtype=np.float32)[None, :, None]
+        gy = np.linspace(-1, 1, h, dtype=np.float32)[:, None, None]
+        plane = (light[0] + gx * light[1]) + gy * light[2]          # one full-size array, clipped in place
+        return np.clip(plane, -55, 55, out=plane)
+
+    def _inside_frame(self, crop, transforms, keep):
+        """The part of a canonical crop that stays inside the idle frame (with a 3 px margin) on every tracked
+        frame; never smaller than the pictures' mouth crop `keep`."""
+        x, y, cw, ch = crop
+        x0, y0, x1, y1 = float(x), float(y), float(x + cw), float(y + ch)
+        for t in transforms:
+            inv = np.linalg.inv(np.vstack([t, [0, 0, 1]]))
+            pts = inv @ np.array([[3, 3, 1], [self.w - 3, self.h - 3, 1]], float).T
+            x0, x1 = max(x0, min(pts[0])), min(x1, max(pts[0]))
+            y0, y1 = max(y0, min(pts[1])), min(y1, max(pts[1]))
+        kx, ky, kw, kh = keep
+        x0, y0 = min(int(np.ceil(x0)), kx), min(int(np.ceil(y0)), ky)
+        x1, y1 = max(int(np.floor(x1)), kx + kw), max(int(np.floor(y1)), ky + kh)
+        return x0, y0, x1 - x0, y1 - y0
+
+    def composite(self, frame_index, weights):
+        if self.quality == "video":
+            raise RuntimeError("Video quality draws through integration.look.LookRenderer")
+        i = frame_index % len(self.frames)
         left, top, right, bottom, poses = self.prepared[i]
+        if poses is None:                               # lean: drawn with the default look
+            from integration.look import LookRenderer, clean
+            if getattr(self, "_renderer", None) is None:
+                self._renderer = LookRenderer(self)
+            return self._renderer.composite(i, weights, clean({}))
+        frame = self.frames[i].copy()
         active = np.flatnonzero(weights > 1e-6)
         if len(active) == 1:
             frame[top:bottom, left:right] = poses[active[0]]
@@ -471,7 +563,8 @@ class Avatar:
                                        recognition_log.read_text(encoding="utf-8"),duration)
                 mapping_report = refine_phone_timing(coarse,audio)
             phones = [p for w in mapping_report["words"] for p in w["phones"]]
-            cues = cues_for_phones(phones,mapping_report["activity"],duration,pose_profile)
+            cues = cues_for_phones(phones,mapping_report["activity"],duration,pose_profile,
+                                   keep_phones=self.quality=="video")
             mapping_report["pose_profile"] = pose_profile
             mapping_report["shape_files"] = self.shapes
             final_cue_path = output.with_suffix(".mapped-cues.json")
@@ -495,8 +588,19 @@ class Avatar:
         qwen_result, recovery_seconds = (plan[k] for k in ('qwen_result','recovery_seconds'))
         frame_count = math.ceil(duration*self.fps)
         times = (np.arange(frame_count)+.5)/self.fps
-        weights, transition_decisions = self.frame_weights(cues, times, settings.dissolve_ms / 1000, None
-            if settings.dissolve_frames is None else (settings.dissolve_frames, settings.dissolve_ghost))
+        if self.quality == "video":
+            from video_mouths import plan as video_plan, settings_from_look
+            from integration.look import LookRenderer, clean
+            look = clean(settings.look or {})
+            renderer = LookRenderer(self)
+            video_settings = settings_from_look(look)
+            weights = video_plan(cues, frame_count, self.fps, self.clips.lengths, video_settings)
+            transition_decisions = []
+            draw = lambda k, fp: renderer.composite_video(k, fp, look, video_settings)
+        else:
+            weights, transition_decisions = self.frame_weights(cues, times, settings.dissolve_ms / 1000, None
+                if settings.dissolve_frames is None else (settings.dissolve_frames, settings.dissolve_ghost))
+            draw = self.composite
         write_json(output.with_suffix(".render-plan.json"), dict(quality=self.quality,
             state_keys=self.keys, transition_decisions=transition_decisions))
         progress(f"Audio analyzed in {analysis_seconds:.2f}s. Rendering {frame_count} frames...")
@@ -516,7 +620,7 @@ class Avatar:
             try:
                 offset = round(settings.idle_start_seconds*self.fps)
                 for j, row in enumerate(weights):
-                    process.stdin.write(self.composite(offset+j, row).tobytes())
+                    process.stdin.write(draw(offset+j, row).tobytes())
                 process.stdin.close()
                 if process.wait(timeout=60) != 0:
                     raise RuntimeError(f"Video encoder failed. See {encode_log}")
@@ -534,6 +638,7 @@ class Avatar:
                  "recognizer": settings.recognizer, "dissolve_ms": settings.dissolve_ms,
                  "pose_profile":pose_profile,"prepared_pose_count":len(self.keys),
                  "quality":self.quality,"transition_cues":sum(d['midpoint_applied'] for d in transition_decisions),
+                 "video_errors":self.clips.errors if self.clips else [],
                  "fade_mode":"adaptive parent-cue 10%" if self.quality=="transitions" else "fixed",
                  "idle_start_seconds": settings.idle_start_seconds,
                  "analysis_seconds": analysis_seconds, "render_encode_mux_seconds": render_seconds,
@@ -576,7 +681,7 @@ def main():
     parser.add_argument("--transcript", help="Optional UTF-8 text; only PocketSphinx uses it")
     parser.add_argument("--text-map", action="store_true",help="Use transcript phones for images and hybrid timing")
     parser.add_argument("--pose-profile", choices=["auto","legacy9","expanded13"], default="auto")
-    parser.add_argument("--quality", choices=["standard", "transitions"], default="standard")
+    parser.add_argument("--quality", choices=["standard", "transitions", "video"], default="standard")
     args = parser.parse_args()
     avatar = Avatar(args.video, args.images, args.config, quality=args.quality).prepare(print)
     try:

@@ -1,0 +1,59 @@
+{
+  "reference_size": 512,
+  "mouth_crop": [
+    136,
+    100,
+    256,
+    256
+  ],
+  "mask_center": [
+    263,
+    247
+  ],
+  "mask_radii": [
+    100,
+    96
+  ],
+  "feather_pixels": 13,
+  "reference_to_first_frame": [
+    [
+      0.9112676056338024,
+      0.0295774647887323,
+      144.44084507042265
+    ],
+    [
+      -0.029577464788732296,
+      0.9112676056338024,
+      264.26619718309865
+    ]
+  ],
+  "tracking_roi": [
+    362,
+    334,
+    58,
+    58
+  ],
+  "tracking_search_pixels": 20,
+  "notes": "Made by create_pack.py from the idle's first frame; lip corners [[324.8, 464.5], [456.2, 455.7]]; nose tracking worst match 0.993.",
+  "video_sha256": "8857a3d41ea8e99067e6114f8eede1a66f22bce260001fcae5bd84aa2979938e",
+  "video_to_reference": [
+    [
+      0.922077922077922,
+      0.0,
+      26.025974025974023
+    ],
+    [
+      0.0,
+      0.922077922077922,
+      -5.675324675324674
+    ]
+  ],
+  "video_crop": [
+    0,
+    0,
+    512,
+    512
+  ],
+  "mouth_size": 1.02,
+  "placed": "lip corners [[326.0, 461.8], [455.4, 457.6]] (re-placed by create_pack.py)"
+}

@@ -1,0 +1,64 @@
+{
+  "made_by": "image_creator/make_references.py",
+  "crop": [
+    136,
+    100,
+    256,
+    256
+  ],
+  "framing": "base set -> canonical 512 (video_mouths.base_to_canonical), then the mouth crop",
+  "crops": {
+    "rest": {
+      "source": "Closed.png",
+      "sha256": "5952ffb7764f505950d88d8e97305b1221fe394137a19896657a0434fa61f940"
+    },
+    "closed": {
+      "source": "Me-Moo-Peep-Pop.png",
+      "sha256": "49ef30aa1a0b86dcc03e102073867b8db94cf7d490dbc0b222d3f4ebf517ed27"
+    },
+    "ee": {
+      "source": "[Vowel-Eat.png",
+      "sha256": "5399fa99a2002b68628b06bc1df827089cded893b44c4bafe518de6dd440e14b"
+    },
+    "eh": {
+      "source": "[Vowel-Ket-Aych.png",
+      "sha256": "4b96539385a2dfa3bfd3c868083af1e4d16d439320ec42e7ed876d3adfbd006b"
+    },
+    "ah": {
+      "source": "[Vowel-Art.png",
+      "sha256": "ae35a2a4dc4282173218130e53469afe1803fbbfd87aafa1de48616c571cb04c"
+    },
+    "oh": {
+      "source": "[Vowel-No.png",
+      "sha256": "2d5fa40fda076dfa700e796fa8e62abefda9ed53aaead9e2b6d13bd522dea564"
+    },
+    "oo": {
+      "source": "[Vowel-Who.png",
+      "sha256": "cb06c866e227a17517a982225e105984c5fb08023d31b49c61563ff1fe44ac94"
+    },
+    "fv": {
+      "source": "Fat.png",
+      "sha256": "673796e2a923a42933637da9784835e4099215836bb53fbc57b4a489f10def71"
+    },
+    "l": {
+      "source": "Lem.png",
+      "sha256": "4a103da35f3400b6a7c5e9146cd0696639c61c4eced4a57b152a6c8076ab343f"
+    },
+    "neutral": {
+      "source": "Neutral-ee2.png",
+      "sha256": "d430235b48726eecc6bb2121728db74e3531e41f7e3e5942a52c0c93c14619ae"
+    },
+    "sz": {
+      "source": "See-Zee.png",
+      "sha256": "5b9b0f2964bd985881b3b0a3eac057f01832f847666e965126d753adc0e7881a"
+    },
+    "th": {
+      "source": "Thin.png",
+      "sha256": "afb17f86680417a51a81a3f5274032064d1904aac5926881b4ce89f010794c93"
+    },
+    "sh": {
+      "source": "Chee-she.png",
+      "sha256": "731d95736386840592ff00166c10e12b7307edb40bee4d76e5e630bbbe7e04dc"
+    }
+  }
+}

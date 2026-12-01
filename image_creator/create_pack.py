@@ -38,6 +38,17 @@ SEED_ORDER = ["closed", "th", "oo", "ee", "eh", "ah", "oh", "fv", "l", "neutral"
 MID_ORDER = ["ee", "eh", "ah", "oh", "oo", "fv", "l", "sz", "th", "sh"]
 MID_KEYS = {"ee": "B", "eh": "C", "ah": "D", "oh": "E", "oo": "F", "fv": "G", "l": "H", "sz": "J", "th": "K", "sh": "L"}
 MASK = dict(mask_center=[263, 247], mask_radii=[100, 96], feather_pixels=13)   # encloses every pose incl. AH's
+# The mouth-shape examples shown to the model ("Image 2"). realistic: a photo-real face (make_references.py), so
+# the lips stay photographic for anyone; poppy: the original cartoon set (it pulled lips towards a glossy cartoon).
+# Each shape's sound, said plainly at the start of its prompt (and "halfway into" it for the in-betweens): it names
+# what the mouth is doing, so the model aims at that sound rather than only a described geometry.
+SOUNDS = {"closed": "'mmm' as in 'me' (M, B, P: lips pressed together)", "th": "'th' as in 'think'",
+          "oo": "'oo' as in 'moon'", "ee": "'ee' as in 'see'", "eh": "'eh' as in 'bed'",
+          "ah": "'ah' as in 'father'", "oh": "'oh' as in 'go'",
+          "fv": "'fff' as in 'fat' (F, V: upper teeth resting on the lower lip)", "l": "'lll' as in 'lemon'",
+          "neutral": "a soft, relaxed 'uh' as in 'the', between words", "sz": "'sss' as in 'see'",
+          "sh": "'sh' as in 'she'"}
+REFERENCES = {"realistic": "references/realistic-expanded13/crops", "poppy": "references/poppy-expanded13/crops"}
 
 
 def say(**event):
@@ -171,12 +182,21 @@ def calibrate(video, corners, nose=None):
 
 
 # ---- prompts (the accepted ones; subject and style made general) -------------------------------------------------
-def base_prompt(pose, style, subject):
+def base_prompt(pose, style, subject, reference="realistic"):
     import generator as pilot
+    # AH uses the restrained v3 (v2's "tall oval" gapes). With the cartoon's exaggerated AH it also asks for half of
+    # Image 2's opening; the photo AH is already conversational, so then it asks to match it.
     version = "v3" if pose == "ah" else "v2"
     template = {"v2": pilot.COMMON_V2, "v3": pilot.COMMON_V3}[version]
     descriptions = {"v2": pilot.POSE_DESCRIPTION_V2, "v3": pilot.POSE_DESCRIPTION_V3}[version]
-    prompt = template.format(pose=descriptions[pose])
+    prompt = template.format(pose=f"The mouth is making the sound {SOUNDS[pose]}. " + descriptions[pose])
+    if reference != "poppy":                        # Image 2 is another real person, not a cartoon
+        prompt = (prompt.replace("Use about HALF the vertical opening shown in Image 2.",
+                                 "Match the vertical opening shown in Image 2.")
+                  .replace("but NOT its exaggerated opening size. Use", "and its opening size. Use"))
+        prompt = prompt.replace("Do not copy the cartoon skin, lip style or identity from <image2>.",
+                                "<image2> is a different person: do not copy their skin, lip colour, teeth or "
+                                "identity.")
     if style == "stylised":                         # as for Poppy
         prompt = prompt.replace("realistic photograph of the person", "rendering of the same stylized character")
         prompt = prompt.replace("human", "stylized character").replace("cartoon character, ", "reference character, ")
@@ -218,14 +238,15 @@ MID_COMMON = 'Image 1 is the starting NEUTRAL mouth and edit target. Image 2 is 
 
 
 def mid_prompt(pose, subject):
+    sound = f"The mouth is halfway into the sound {SOUNDS[pose]}, just starting to make it. "
     if pose in MID_PILOT:
-        return neutral_words(MID_PILOT[pose] + MID_PILOT_COMMON, subject)
-    return neutral_words(MID_COMMON.format(description=MID_DESCRIPTIONS[pose]), subject)
+        return neutral_words(sound + MID_PILOT[pose] + MID_PILOT_COMMON, subject)
+    return neutral_words(MID_COMMON.format(description=sound + MID_DESCRIPTIONS[pose]), subject)
 
 
 # ---- generation ---------------------------------------------------------------------------------------------------
 def generate(pack, video, corners, nose=None, style="photo", subject="person", transitions=True, steps=40,
-             quantization="nf4-offload", model=None):
+             quantization="nf4-offload", model=None, reference="realistic"):
     import torch
     from PIL import Image
     from generator import MemoryProbe, export_pose, load_pipeline
@@ -242,12 +263,13 @@ def generate(pack, video, corners, nose=None, style="photo", subject="person", t
     cv2.imwrite(str(images / "rest.png"), canonical)
     rest = Image.open(images / "rest.png").convert("RGB")
     source = rest.crop((x, y, x + w, y + h))
-    reference = ROOT / "references/poppy-expanded13/crops"
+    reference_name, reference = reference, ROOT / REFERENCES[reference]
     model = Path(model or ROOT / "models/Qwen-Image-2.1")
     if not (model / "model_index.json").is_file():
         raise RuntimeError("The mouth-shape model (Qwen-Image-2.1) isn't downloaded yet")
     report = dict(product="MeYouTalk", creator="create_pack.py", video=str(video), video_sha256=cal["video_sha256"],
-                  corners=corners, style=style, subject=subject, quantization=quantization, steps=steps,
+                  corners=corners, style=style, subject=subject, reference=reference_name,
+                  quantization=quantization, steps=steps,
                   resolution=512, model=json.loads((model / "provenance.json").read_text())
                   if (model / "provenance.json").is_file() else {"repo": "Qwen/Qwen-Image-2.1"}, results=[])
     total = len(BASE_POSES) + (len(MID_ORDER) if transitions else 0)
@@ -270,7 +292,7 @@ def generate(pack, video, corners, nose=None, style="photo", subject="person", t
     try:
         for pose in BASE_POSES:
             say(progress=8 + int(88 * done / total), stage=f"Making the mouth shape {pose.upper()} ({done + 1} of {total})")
-            prompt, version = base_prompt(pose, style, subject)
+            prompt, version = base_prompt(pose, style, subject, reference_name)
             seed = 4192 + SEED_ORDER.index(pose)
             t = time.perf_counter()
             torch.cuda.reset_peak_memory_stats()
@@ -383,6 +405,8 @@ def main():
     ap.add_argument("--style", choices=["photo", "stylised"], default="photo")
     ap.add_argument("--subject", default="person", help="person / woman / man (words used in the prompts)")
     ap.add_argument("--transitions", action="store_true", help="also make the 10 in-between shapes")
+    ap.add_argument("--reference", choices=sorted(REFERENCES), default="realistic",
+                    help="the mouth-shape examples shown to the model: realistic (default) or poppy (cartoon)")
     ap.add_argument("--steps", type=int, default=40)
     ap.add_argument("--turbo", choices=["auto", "Q6_K", "Q8_0"], default="auto",
                     help="Qwen-Image-2.1-Turbo GGUF, 8 steps (the default): Q6_K for 12 GB cards, Q8_0 for 16 GB+")
@@ -423,7 +447,7 @@ def main():
             raise ValueError(f"{out} already holds a pack: choose a new folder")
         quantization = choose_model(a.best, a.turbo)
         report = generate(out, video, corners, nose, a.style, a.subject, a.transitions,
-                          a.steps if quantization == "nf4-offload" else 8, quantization)
+                          a.steps if quantization == "nf4-offload" else 8, quantization, reference=a.reference)
         say(done=str(out), seconds=round(report["generation_seconds"], 1))
         return 0
     except Exception as e:

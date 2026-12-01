@@ -1,8 +1,8 @@
-"""Checks the streaming worker end to end with Poppy: starts its own worker on a free port, loads Poppy's pack,
-speaks the six example replies (and a cached repeat, silence, a hum, a look preview, a cancel and an unload), saves
+"""Checks the streaming worker end to end with an example (Poppy, or Sue for Video quality): starts its own worker
+on a free port, loads the example's pack, speaks its example replies (and a cached repeat, silence, a hum, a look preview, a cancel and an unload), saves
 the streamed frames as MP4s, then renders one reply as an MP4 the way Talk does. Needs the GPU (the aligner).
 
-    .venv\\Scripts\\python.exe tools\\check_worker.py [--quality standard|transitions]
+    .venv\\Scripts\\python.exe tools\\check_worker.py [--example poppy|sue] [--quality standard|transitions|video]
 
 The report and videos go to outputs\\check-worker\\<time>\\.
 """
@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 from integration.look import DEFAULT_LOOK  # noqa: E402
 from mouth_library import Avatar, Settings  # noqa: E402
 
-POPPY = ROOT / "examples" / "poppy"
+POPPY = ROOT / "examples" / "poppy"              # the example in use (main() can switch it to Sue)
 PACK = POPPY / "mouth-pack"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
@@ -37,6 +37,12 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 def pcm_for(path):
     return subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-i", str(path),
                                     "-ar", "24000", "-ac", "1", "-f", "s16le", "pipe:1"], creationflags=NO_WINDOW)
+
+
+def look_for(video):
+    """The idle video's own mouth look (<video>.meyoutalk.look.json, as Talk reads it), if it has one."""
+    f = video.with_suffix(".meyoutalk.look.json")
+    return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None
 
 
 def words(i):
@@ -125,13 +131,15 @@ async def run(out, port, quality):
         report["hello"] = await until(ws, "hello")
         started = time.perf_counter()
         await ws.send(json.dumps(dict(cmd="load", video=str(POPPY / "Idle.mp4"), library=str(PACK),
-                                      look=DEFAULT_LOOK, quality=quality)))
+                                      look=look_for(POPPY / "Idle.mp4") or DEFAULT_LOOK, quality=quality)))
         info = await until(ws, "ready")
         report["load_seconds"] = time.perf_counter() - started
-        assert info["quality"] == quality and info["prepared_pose_count"] == (23 if quality == "transitions" else 13)
+        assert info["quality"] == quality
+        if quality != "video":
+            assert info["prepared_pose_count"] == (23 if quality == "transitions" else 13)
         report["ready"] = info
-        print(f"Poppy loaded in {report['load_seconds']:.1f} s ({info['frames']} frames, {info['fps']} fps)", flush=True)
-        for i in range(1, 7):
+        print(f"{POPPY.name.capitalize()} loaded in {report['load_seconds']:.1f} s ({info['frames']} frames, {info['fps']} fps)", flush=True)
+        for i in range(1, len(list(POPPY.glob("Reply*.wav"))) + 1):
             pcm = pcm_for(POPPY / f"Reply{i}.wav")
             m = message(pcm, words(i))
             m.update(seq=i, start_frame=info["frames"] - 3)
@@ -165,7 +173,7 @@ async def run(out, port, quality):
     try:
         metrics = avatar.talk(POPPY / "Reply3.wav", out / "talk-reply3.mp4",
                               Settings(recognizer="phonetic", transcript_path=str(POPPY / "Transcript3.txt"),
-                                       text_map=True))
+                                       text_map=True, look=look_for(POPPY / "Idle.mp4")))
         report["mp4"] = inspect_media(out / "talk-reply3.mp4", metrics["audio_duration_seconds"])
     finally:
         avatar.close()
@@ -176,8 +184,14 @@ async def run(out, port, quality):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--quality", choices=["standard", "transitions"], default="transitions")
+    ap.add_argument("--example", choices=["poppy", "sue"], default="poppy")
+    ap.add_argument("--quality", choices=["standard", "transitions", "video"],
+                    help="default: the example's best (Poppy transitions, Sue video)")
     args = ap.parse_args()
+    global POPPY, PACK
+    POPPY = ROOT / "examples" / args.example
+    PACK = POPPY / "mouth-pack"
+    args.quality = args.quality or ("video" if args.example == "sue" else "transitions")
     out = ROOT / "outputs" / "check-worker" / time.strftime("%Y%m%d-%H%M%S")
     out.mkdir(parents=True)
     with socket.socket() as s:

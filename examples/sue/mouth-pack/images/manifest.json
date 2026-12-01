@@ -1,0 +1,173 @@
+{
+  "schema_version": 2,
+  "avatar": "lipsync-library.new",
+  "pose_profile": "expanded13",
+  "generator": "native Qwen-Image-2.1 / Diffusers (create_pack.py)",
+  "model": {
+    "repo": "Qwen/Qwen-Image-2.1",
+    "revision": "d26bb61231c349cf6b7896fa83353113880e1ba3"
+  },
+  "normalization": "512 reference canvas, mouth_crop [136,100,256,256]",
+  "images": {
+    "rest": {
+      "file": "rest.png",
+      "sha256": "5042889c441799fc1ecad6b9e46e75a33bdbacc59205c86ae8899ac7e62d2a79"
+    },
+    "closed": {
+      "file": "closed.png",
+      "sha256": "df77e9ca93406c9061db77f6956b4cf2f62b296e38df7695f1384a3d9dc0c8ed"
+    },
+    "ee": {
+      "file": "ee.png",
+      "sha256": "50f1eee5ff5666a53f320621f753e3c642a1c47f555af587ff0d4f54e3985258"
+    },
+    "eh": {
+      "file": "eh.png",
+      "sha256": "a722c4a1e5a9d66ecb6c73868a812bd711f76f2f7ab37e81611cec5f91780b28"
+    },
+    "ah": {
+      "file": "ah.png",
+      "sha256": "26beefbbaf8bb4ad30220d252072fc23541dd772ab6c427028d0a939daee6129"
+    },
+    "oh": {
+      "file": "oh.png",
+      "sha256": "4e1fa986e7cfe07b9b241fed1d3b0acb303a08080efcaa1de70d9d4092c802d2"
+    },
+    "oo": {
+      "file": "oo.png",
+      "sha256": "7768d809376ba807f97b15100bd38d3267b4d21d20feb8e83ea0f40f9814f53d"
+    },
+    "fv": {
+      "file": "fv.png",
+      "sha256": "ceda362208d1e21433c073635d5c0103d5446632b767d920b4fb159347cb0484"
+    },
+    "l": {
+      "file": "l.png",
+      "sha256": "22959364a3d5947da654041e7e9d422131981028f5854e9dbcd9d8efcbd9783e"
+    },
+    "neutral": {
+      "file": "neutral.png",
+      "sha256": "cd52fc91ce5e43ed9e44d26d86f3a2a5ecec7da21a014c8ae507336b7732087e"
+    },
+    "sz": {
+      "file": "sz.png",
+      "sha256": "6f05da400b156653bcb1b212957cd340f9bfe03dced3a82f74bf306bb39b3a75"
+    },
+    "th": {
+      "file": "th.png",
+      "sha256": "d3b3f4d800cf2090669a6843ec3fb768c23536c1cad44d1475b9f2c056e0b218"
+    },
+    "sh": {
+      "file": "sh.png",
+      "sha256": "da73f9cf8a94a953f1ce3c3b5a0afe9854efd65af7698425eb57ae83cd1db342"
+    }
+  },
+  "protected_pixels_unchanged": true,
+  "product": "MeYouTalk",
+  "generation_report": "../work/report.json",
+  "intermediate_poses": {
+    "B": "mid_ee",
+    "C": "mid_eh",
+    "D": "mid_ah",
+    "E": "mid_oh",
+    "F": "mid_oo",
+    "G": "mid_fv",
+    "H": "mid_l",
+    "J": "mid_sz",
+    "K": "mid_th",
+    "L": "mid_sh"
+  },
+  "from_videos": {
+    "shapes": {
+      "mid_ee": {
+        "video": "Neutral-Ee_Ee,I.mp4",
+        "frame": 12
+      },
+      "mid_eh": {
+        "video": "Neutral-Ee_At.mp4",
+        "frame": 12
+      },
+      "mid_ah": {
+        "video": "Neutral-Oh_Uh.mp4",
+        "frame": 14
+      },
+      "mid_oh": {
+        "video": "Neutral-Oh_Oh.mp4",
+        "frame": 10
+      },
+      "mid_oo": {
+        "video": "Neutral-Oh_Oo.mp4",
+        "frame": 15
+      },
+      "mid_fv": {
+        "video": "Neutral-Ee_F.mp4",
+        "frame": 13
+      },
+      "mid_l": {
+        "video": "Neutral-Ee_L.mp4",
+        "frame": 15
+      },
+      "mid_sz": {
+        "video": "Neutral-Ee_S.mp4",
+        "frame": 15
+      },
+      "mid_th": {
+        "video": "Neutral-Ee_Thi.mp4",
+        "frame": 15
+      },
+      "mid_sh": {
+        "video": "Neutral-Oh_Ch.mp4",
+        "frame": 14
+      },
+      "closed": {
+        "video": "Neutral-Ee_M.mp4",
+        "frame": 1
+      },
+      "ee": {
+        "video": "Neutral-Ee_Ee,I.mp4",
+        "frame": 1
+      },
+      "eh": {
+        "video": "Neutral-Ee_At.mp4",
+        "frame": 1
+      },
+      "ah": {
+        "video": "Neutral-Oh_Uh.mp4",
+        "frame": 1
+      },
+      "oh": {
+        "video": "Neutral-Oh_Oh.mp4",
+        "frame": 1
+      },
+      "oo": {
+        "video": "Neutral-Oh_Oo.mp4",
+        "frame": 1
+      },
+      "fv": {
+        "video": "Neutral-Ee_F.mp4",
+        "frame": 1
+      },
+      "l": {
+        "video": "Neutral-Ee_L.mp4",
+        "frame": 1
+      },
+      "neutral": {
+        "video": "Neutral-Ee_Ee,I.mp4",
+        "frame": 24
+      },
+      "sz": {
+        "video": "Neutral-Ee_S.mp4",
+        "frame": 1
+      },
+      "th": {
+        "video": "Neutral-Ee_Thi.mp4",
+        "frame": 1
+      },
+      "sh": {
+        "video": "Neutral-Oh_Ch.mp4",
+        "frame": 1
+      }
+    },
+    "made_by": "image_creator/mids_from_videos.py"
+  }
+}

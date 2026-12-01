@@ -24,9 +24,10 @@ import numpy as np
 
 from mouth_library import Avatar,Settings,file_hash
 from integration.look import DEFAULT_LOOK,SUPPORTED_KEYS,LookRenderer,clean,dissolve,jpeg
+from video_mouths import plan as video_plan,settings_from_look
 
 LOG=logging.getLogger('mouth-worker')
-VERSION='1.1.0'
+VERSION='1.2.0'
 MAX_SECONDS=30
 MAX_JOBS=8
 
@@ -83,7 +84,7 @@ class Session:
         mem=self.avatar.qwen.ready if self.avatar and self.avatar.qwen else {}
         return dict(engine='mouth-library-qwen',version=VERSION,talks_over_any_video=False,
             product='MeYouTalk',quality=self.avatar.quality if self.avatar else None,
-            supported_qualities=['standard','transitions'],
+            supported_qualities=['standard','transitions','video'],
             available_qualities=self.avatar.available_qualities if self.avatar else [],
             prepared_pose_count=len(self.avatar.keys) if self.avatar else 0,
             mouth_patch=False,emotion=False,max_fps=60,requires_text=True,text_scope='audio',
@@ -134,9 +135,14 @@ class Session:
             if epoch!=self.epoch or self.closed:
                 await self.event(event='superseded',load_id=load_id);return
             self.avatar=avatar;self.renderer=LookRenderer(avatar);self.look=look
+            video_errors=avatar.clips.errors if avatar.clips else []
             await self.event(event='ready',frames=len(avatar.frames),fps=avatar.fps,w=avatar.w,h=avatar.h,
-                lip_fps=avatar.fps,zone=None,stylised=True,load_id=load_id,
+                lip_fps=avatar.fps,zone=None,stylised=True,load_id=load_id,video_errors=video_errors,
                 calibration_video_bound=bool(config.get('video_sha256')),**self.capabilities())
+            if video_errors:      # shown, not fatal: the first video found stands in for each missing one
+                LOG.warning('Mouth video problems: %s',' '.join(video_errors))
+                await self.event(event='error',error=' '.join(video_errors[:3])+
+                                 (f' (and {len(video_errors)-3} more)' if len(video_errors)>3 else ''))
         finally:
             if self.avatar is not avatar:
                 await asyncio.to_thread(avatar.close)
@@ -183,6 +189,9 @@ class Session:
             count_frames=math.ceil(plan['duration']*av.fps)
             if self.stale(turn,epoch):
                 skipped=True;weights=[]
+            elif av.quality=='video':
+                video_settings=settings_from_look(self.look)
+                weights=video_plan(plan['cues'],count_frames,av.fps,av.clips.lengths,video_settings)
             else:
                 weights,transition_decisions=av.frame_weights(plan['cues'],(np.arange(count_frames)+.5)/av.fps,
                     dissolve=dissolve(self.look))
@@ -190,8 +199,11 @@ class Session:
                 if self.stale(turn,epoch):skipped=True;break
                 k=(start+i)%len(av.frames)
                 look=self.look  # Immutable snapshot; receive loop replaces it.
-                jpg=await asyncio.to_thread(lambda k=k,row=row,look=look:
-                    jpeg(self.renderer.composite(k,row,look),self.options.get('jpeg_quality',90)))
+                if av.quality=='video':
+                    draw=lambda k=k,row=row,look=look:self.renderer.composite_video(k,row,look,video_settings)
+                else:
+                    draw=lambda k=k,row=row,look=look:self.renderer.composite(k,row,look)
+                jpg=await asyncio.to_thread(lambda draw=draw:jpeg(draw(),self.options.get('jpeg_quality',90)))
                 if self.stale(turn,epoch):skipped=True;break
                 s0=time.perf_counter()
                 try:await asyncio.wait_for(self.ws.send(packet(turn,seq,i,k,av.fps,jpg)),2)
@@ -325,7 +337,7 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--port',type=int,default=8767)
     ap.add_argument('--library');ap.add_argument('--calibration')
-    ap.add_argument('--quality',choices=['standard','transitions'])
+    ap.add_argument('--quality',choices=['standard','transitions','video'])
     ap.add_argument('--parent-pid',type=int,default=0)
     ap.add_argument('--options',default='{}')
     # Accepted launcher arguments for compatibility; there is no neural face decoder.
@@ -338,7 +350,7 @@ def main():
     quality=options.get('jpeg_quality',90)
     if isinstance(quality,bool) or not isinstance(quality,int) or not 50<=quality<=100:ap.error('jpeg_quality must be 50..100')
     options.update({k:v for k,v in vars(args).items() if k in ('library','calibration','quality') and v})
-    if options.get('quality','standard') not in ('standard','transitions'):ap.error('Invalid quality')
+    if options.get('quality','standard') not in ('standard','transitions','video'):ap.error('Invalid quality')
     logdir=Path(__file__).resolve().parent/'outputs/stream-worker';logdir.mkdir(parents=True,exist_ok=True)
     logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s',
         handlers=[logging.FileHandler(logdir/'worker.log',encoding='utf-8'),logging.StreamHandler()])

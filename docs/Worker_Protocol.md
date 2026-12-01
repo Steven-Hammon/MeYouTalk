@@ -7,7 +7,7 @@ show the frames on the same clock. Everything stays on `127.0.0.1`.
 ## Starting it
 
 ```bat
-.venv\Scripts\python.exe lipsync_worker.py --port 8767 [--library <mouth pack folder>] [--quality transitions] [--parent-pid <your pid>]
+.venv\Scripts\python.exe lipsync_worker.py --port 8767 [--library <mouth pack folder>] [--quality transitions|video] [--parent-pid <your pid>]
 ```
 
 It prints one JSON line when it's ready: `{"event": "listening", "port": 8767, "engine": "mouth-library-qwen"}`.
@@ -61,7 +61,9 @@ clip is a cache hit and comes almost at once.
 A pack is a folder with `images/` (the mouth shapes and `manifest.json`) and `avatar-calibration.json`, made for
 one idle video: the calibration stores the video's SHA-256, and `load` refuses a different video. Make one with
 **Make Mouth Pack.bat** (or `image_creator/create_pack.py`). `quality: "transitions"` uses the 10 in-between
-shapes when the pack has them.
+shapes when the pack has them. `quality: "video"` plays the pack's 37 mouth videos (its `MeYouTalk Video/`
+folder, like `examples/sue/mouth-pack`; see [VIDEO_MOUTHS.md](../VIDEO_MOUTHS.md)). Its fade and motion-blur
+settings come in `load`'s `look` (or the `look` command).
 
 ## Checking it works
 

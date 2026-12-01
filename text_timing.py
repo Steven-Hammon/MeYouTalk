@@ -234,7 +234,9 @@ def map_text_timing(text, log_text, duration, overrides=None):
     return merged,report
 
 
-def cues_for_phones(phone_rows, activity, duration, pose_profile="legacy9"):
+def cues_for_phones(phone_rows, activity, duration, pose_profile="legacy9", keep_phones=False):
+    """Mouth cues from timed phones. keep_phones (video mode) records each cue's phone and only merges cues of
+    the same phone, so the video mode can pick a video per sound rather than per picture."""
     if pose_profile not in ("legacy9", "expanded13"):
         raise ValueError("Unknown mouth pose profile")
     states = EXPANDED_STATE if pose_profile=="expanded13" else STATE
@@ -252,22 +254,23 @@ def cues_for_phones(phone_rows, activity, duration, pose_profile="legacy9"):
             a,b = max(start,row["start"]),min(end,row["end"],duration)
             if b-a <= 1e-6:
                 continue
+            tag = {"phone":phone} if keep_phones else {}
             if row.get("state_override"):
-                cues.append({"start":a,"end":b,"value":row["state_override"]})
+                cues.append({"start":a,"end":b,"value":row["state_override"],**tag})
             elif rounded_glide:
                 next_phone = following["phone"]
                 value = DIPHTHONGS[next_phone][0] if next_phone in DIPHTHONGS else states[next_phone]
-                cues.append({"start":a,"end":b,"value":value})
+                cues.append({"start":a,"end":b,"value":value,**tag})
             elif phone in DIPHTHONGS:
                 first,last = DIPHTHONGS[phone]
                 if b-a >= .08:
                     middle = a+.6*(b-a)
-                    cues.extend([{"start":a,"end":middle,"value":first},
-                                 {"start":middle,"end":b,"value":last}])
+                    cues.extend([{"start":a,"end":middle,"value":first,**tag},
+                                 {"start":middle,"end":b,"value":last,**tag}])
                 else:
-                    cues.append({"start":a,"end":b,"value":first})
+                    cues.append({"start":a,"end":b,"value":first,**tag})
             else:
-                cues.append({"start":a,"end":b,"value":states[phone]})
+                cues.append({"start":a,"end":b,"value":states[phone],**tag})
     # Include silence explicitly and merge repeated image holds. No new poses.
     complete,cursor = [],0.
     for cue in sorted(cues,key=lambda c:c["start"]):
@@ -280,7 +283,8 @@ def cues_for_phones(phone_rows, activity, duration, pose_profile="legacy9"):
         complete.append({"start":cursor,"end":duration,"value":"X"})
     merged = []
     for cue in complete:
-        if merged and merged[-1]["value"] == cue["value"] and abs(merged[-1]["end"]-cue["start"]) < 1e-5:
+        if (merged and merged[-1]["value"] == cue["value"] and merged[-1].get("phone") == cue.get("phone")
+                and abs(merged[-1]["end"]-cue["start"]) < 1e-5):
             merged[-1]["end"] = cue["end"]
         else:
             merged.append(dict(cue))

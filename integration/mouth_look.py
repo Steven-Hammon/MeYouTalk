@@ -94,7 +94,7 @@ def grade(face, look, color_fix):
         lab[..., 1] += w * (red_k - 1) * (lab[..., 1] - med)
         lab[..., 0] += w * lip_dl
     if look["contrast"] != 1 or look["brightness"] != 0:
-        mean_l = lab[128:, :, 0].mean()                                          # the generated (lower) half
+        mean_l = lab[lab.shape[0] // 2:, :, 0].mean()                            # the generated (lower) half
         lab[..., 0] = (lab[..., 0] - mean_l) * look["contrast"] + mean_l + look["brightness"]
     if look["saturation"] != 1:
         lab[..., 1:] = (lab[..., 1:] - 128) * look["saturation"] + 128
